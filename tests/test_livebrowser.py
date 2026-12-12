@@ -20,8 +20,11 @@ class FakeMirror:
     instances = []
 
     def __init__(self):
-        self.applied, self.closed = [], False
+        self.applied, self.closed, self.hidden = [], False, 0
         FakeMirror.instances.append(self)
+
+    def hide_windows(self):
+        self.hidden += 1
 
     def snapshot(self):
         return {"tabs": [{"title": "t", "url": "https://example.com/", "active": True}], "w": 800, "h": 600}, b"\xff\xd8jpeg"
@@ -55,6 +58,7 @@ def test_streams_until_nobody_watches_and_applies_input(monkeypatch):
     m = FakeMirror.instances[0]
     assert [e["t"] for e in m.applied] == ["click", "text"]      # a failing event does not stop the others
     assert m.closed
+    assert m.hidden >= 1                                          # the Chrome window is kept off the desktop
 
 
 def test_reports_when_chrome_cannot_start(monkeypatch):

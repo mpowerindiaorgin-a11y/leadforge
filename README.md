@@ -225,6 +225,10 @@ find companies -> domains.txt (data repo) -> harvest (GitHub Actions, RUN_REPO) 
   latest picture is one row in D1 (`bframe`); typed input waits in `binput` and is deleted as
   soon as the PC picks it up (it can include a password you type to sign in). When nobody has
   looked for 45 seconds (page left or browser tab hidden) the helper stops; Chrome keeps running.
+  The collector Chrome window is kept off-screen (the launcher places it there, and the helper
+  moves any window or popup that appears back off-screen every few seconds), so nothing pops
+  up on the PC's desktop; it still renders normally. Set `LEADFORGE_SHOW_CHROME=1` and run
+  `start-collector-chrome.cmd show` for a normal visible window.
   Conservative choices: no audio, no file downloads or uploads through the page, about one
   picture a second (D1 free plan writes), and only http and https addresses.
 * **Leads**: counts, searchable preview of each CSV, download.
@@ -544,10 +548,10 @@ on the free plan; ContactOut has no self-serve API).
 > (below), but it cannot make this allowed. It is off by default everywhere; turn it on only
 > if you accept that risk for your own accounts.
 
-**How it works.** `start-collector-chrome.cmd` opens a separate Chrome window with its own
-profile (`%LOCALAPPDATA%\LeadForge\collector-chrome`) and a DevTools port on
-`127.0.0.1:9222` only. You sign into Apollo and ContactOut in that window once and leave it
-open. `--collect` connects to it with Playwright and, from inside the site's own tab, calls
+**How it works.** `start-collector-chrome.cmd` opens a separate Chrome, off-screen, with its
+own profile (`%LOCALAPPDATA%\LeadForge\collector-chrome`) and a DevTools port on
+`127.0.0.1:9222` only. You sign into Apollo and ContactOut once through the dashboard's
+**Browser** page and leave it running. `--collect` connects to it with Playwright and, from inside the site's own tab, calls
 the same JSON requests the web app makes when you search by hand, with your session
 cookies. It never types passwords, never stores cookies, and leaves the window open.
 
@@ -591,8 +595,9 @@ that ContactOut shows; LeadForge never opens LinkedIn.
 1. `python -m pip install -r requirements-collect.txt` (adds Playwright; no browser
    download needed, it uses your installed Chrome). `verify-local.ps1 -Collect` does this
    for you.
-2. Double-click `start-collector-chrome.cmd`, sign into Apollo and ContactOut in the window
-   it opens, and leave it open. Only this window is used, not your everyday Chrome.
+2. Open the dashboard's **Browser** page (it starts the collector Chrome off-screen through
+   the PC agent; double-clicking `start-collector-chrome.cmd` does the same), sign into Apollo
+   and ContactOut there, and leave it running. Only this Chrome is used, not your everyday one.
 3. Run `python leadforge.py --collect --out ..\leadforge-data\out`, or tick **"Use my
    signed-in Apollo / ContactOut (browser)"** on the dashboard (off by default), which makes
    the PC agent run `verify-local.ps1 -Collect`. With the window closed, the step is skipped

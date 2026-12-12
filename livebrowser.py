@@ -26,6 +26,9 @@ CDP = os.environ.get("LEADFORGE_CDP_URL", "http://127.0.0.1:9222")
 FRAME_S = 0.8                 # aim: one picture about every 0.8 s
 JPEG_QUALITY = 55
 SKIP_PREFIXES = ("devtools://", "chrome-extension://", "chrome://")
+HIDE_WINDOWS = os.environ.get("LEADFORGE_SHOW_CHROME") != "1"   # keep the collector Chrome off the desktop
+HIDE_EVERY_S = 3.0
+OFF_SCREEN = -32000
 
 
 def say(msg: str) -> None:
@@ -91,6 +94,34 @@ class Mirror:
         self.browser = self.pw.chromium.connect_over_cdp(CDP, timeout=15000)
         self.ctx = self.browser.contexts[0] if self.browser.contexts else self.browser.new_context()
         self.shown = None
+        self.cdp = None
+
+    def hide_windows(self) -> None:
+        """Moves every collector Chrome window off-screen (also popups, and a window started by hand),
+        so it never covers the desktop; the dashboard's Browser page is where it is seen and used.
+        Off-screen windows keep rendering (the launcher turns off background throttling)."""
+        if not HIDE_WINDOWS:
+            return
+        try:
+            if self.cdp is None:
+                self.cdp = self.browser.new_browser_cdp_session()
+            done = set()
+            for t in self.cdp.send("Target.getTargets")["targetInfos"]:
+                if t.get("type") != "page":
+                    continue
+                w = self.cdp.send("Browser.getWindowForTarget", {"targetId": t["targetId"]})
+                wid, b = w["windowId"], w.get("bounds") or {}
+                if wid in done:
+                    continue
+                done.add(wid)
+                if b.get("windowState", "normal") != "normal":      # minimized windows stop drawing
+                    self.cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
+                    b = self.cdp.send("Browser.getWindowBounds", {"windowId": wid})["bounds"]
+                if b.get("left", 0) > -10000 or b.get("top", 0) > -10000:
+                    self.cdp.send("Browser.setWindowBounds",
+                                  {"windowId": wid, "bounds": {"left": OFF_SCREEN, "top": OFF_SCREEN}})
+        except Exception:
+            self.cdp = None          # try again with a fresh session next time
 
     def pages(self) -> list:
         ps = [p for p in self.ctx.pages if not p.is_closed() and not p.url.startswith(SKIP_PREFIXES)]
@@ -190,12 +221,16 @@ def run() -> int:
         return 1
     say("live view started")
     errors = 0
+    hidden_at = 0.0
     try:
         while True:
             t0 = time.monotonic()
             if not chrome_up():
                 link.send({"error": "The collector Chrome was closed. Press Open browser to start it again."})
                 return 0
+            if t0 - hidden_at >= HIDE_EVERY_S:
+                hidden_at = t0
+                m.hide_windows()
             try:
                 meta, jpeg = m.snapshot()
             except Exception as e:      # tab closed mid-way etc.
