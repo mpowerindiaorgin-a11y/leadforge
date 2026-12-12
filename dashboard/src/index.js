@@ -822,7 +822,9 @@ async function browserFrame(env, url) {
   const meta = f ? f.meta || "{}" : "{}";
   const h = { "cache-control": "no-store", "x-at": String(f ? f.at : 0), "x-now": String(now()), "x-meta": encodeURIComponent(meta) };
   if (!f || !f.img || f.at <= after) return new Response(null, { status: 204, headers: h });
-  return new Response(f.img, { headers: { ...h, "content-type": "image/jpeg" } });
+  // D1 hands a BLOB back as an array of numbers; send it as bytes, not as text.
+  const bytes = f.img instanceof ArrayBuffer || ArrayBuffer.isView(f.img) ? f.img : new Uint8Array(f.img);
+  return new Response(bytes, { headers: { ...h, "content-type": "image/jpeg" } });
 }
 function cleanBrowserEvent(e) {
   if (!e || typeof e !== "object") return null;
