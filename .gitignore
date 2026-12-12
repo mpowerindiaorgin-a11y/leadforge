@@ -19,3 +19,4 @@ dashboard/node_modules/
 agent.err.log
 # Disk cache of fetched pages (job-local in Actions; never committed).
 .leadforge-cache/
+livebrowser.log
