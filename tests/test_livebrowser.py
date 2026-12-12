@@ -1,6 +1,7 @@
 """Tests for livebrowser.py (dashboard Browser page helper). No network, no Chrome: fakes answer."""
 
 import sys
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -41,6 +42,8 @@ class FakeMirror:
 def setup(monkeypatch, replies, chrome=True):
     link = FakeLink(replies)
     FakeMirror.instances.clear()
+    # GitHub Actions has no Playwright installed; the fakes stand in for it, so pretend it is there.
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
     monkeypatch.setattr(lb, "config", lambda: ("https://dash.example", "tok"))
     monkeypatch.setattr(lb, "Link", lambda url, token: link)
     monkeypatch.setattr(lb, "start_chrome", lambda: chrome)
@@ -59,6 +62,14 @@ def test_streams_until_nobody_watches_and_applies_input(monkeypatch):
     assert [e["t"] for e in m.applied] == ["click", "text"]      # a failing event does not stop the others
     assert m.closed
     assert m.hidden >= 1                                          # the Chrome window is kept off the desktop
+
+
+def test_reports_when_playwright_is_missing(monkeypatch):
+    link = setup(monkeypatch, [])
+    monkeypatch.setitem(sys.modules, "playwright", None)          # makes "import playwright" fail
+    assert lb.run() == 1
+    assert "Playwright is not installed" in link.sent[0][0]["error"]
+    assert not FakeMirror.instances
 
 
 def test_reports_when_chrome_cannot_start(monkeypatch):
